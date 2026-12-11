@@ -269,6 +269,33 @@ export const PROJECTS = [
       bg: "Новият VisionOS интерфейс на цял екран с плаващ прозорец, интерактивна адресна лента, Google Weather бар и 5 езика.",
       ru: "Актуальная VisionOS-версия портфолио на одном экране с плитками, живой адресной строкой, панелью Google Погоды и 5 языками."
     }
+  },
+  {
+    id: "aether-torrent",
+    category: "ecosystems",
+    categories: ["all", "webgl", "ecosystems"],
+    domain: "aether-torrent.idominiqe.com",
+    liveUrl: "",
+    repoUrl: "https://github.com/iDominiqe/aether-torrent",
+    langs: "EN · RO · FR · BG · RU",
+    stack: ["WebTorrent", "WebRTC", "Streaming", "P2P"],
+    gradient: "radial-gradient(circle at 78% 24%, rgba(139,92,246,0.52), transparent 46%), radial-gradient(circle at 24% 76%, rgba(56,189,248,0.46), transparent 48%), linear-gradient(135deg, #0b0e1c 0%, #1c1740 52%, #081226 100%)",
+    motif: "p2p-network",
+    accentBadge: "Aether Torrent",
+    title: {
+      en: "Aether Torrent — P2P Streaming Client",
+      ro: "Aether Torrent — Client P2P Streaming",
+      fr: "Aether Torrent — Client P2P Streaming",
+      bg: "Aether Torrent — P2P Streaming Клиент",
+      ru: "Aether Torrent — P2P Стриминг Клиент"
+    },
+    desc: {
+      en: "Modern WebTorrent-based P2P streaming client with WebRTC mesh networking, magnet link support, and real-time peer telemetry. Built for instant in-browser torrent streaming without plugins.",
+      ro: "Client modern de streaming P2P bazat pe WebTorrent cu rețea WebRTC mesh, suport magnet link și telemetrie peer în timp real. Creat pentru streaming torrent instant în browser fără plugin-uri.",
+      fr: "Client de streaming P2P moderne basé sur WebTorrent avec réseau WebRTC mesh, support des liens magnet et télémétrie peer temps réel. Conçu pour le streaming torrent instantané dans le navigateur sans plugins.",
+      bg: "Модерен P2P стриминг клиент базирано на WebTorrent с WebRTC mesh мрежа, поддръжка на magnet link и реално-временно peer телеметрия. Изграден за мигновен в браузър торент стриминг без плъгини.",
+      ru: "Современный P2P стриминг-клиент на базе WebTorrent с WebRTC mesh-сетью, поддержкой magnet-ссылок и телеметрией пиров в реальном времени. Создан для мгновенного торент-стриминга в браузере без плагинов."
+    }
   }
 ];
 
