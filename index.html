@@ -20,7 +20,11 @@
 
   <!-- Blurred Room / Ambient Backdrop -->
   <div class="room-backdrop" aria-hidden="true">
+    <canvas id="ambient-canvas" aria-hidden="true"></canvas>
     <div class="room-loft-shapes">
+      <div class="loft-orb"></div>
+      <div class="loft-orb"></div>
+      <div class="loft-orb"></div>
       <div class="loft-window-glow"></div>
       <div class="loft-sofa-shadow"></div>
     </div>
@@ -263,7 +267,7 @@
 
   <!-- LIVE 3D PROJECT PREVIEW MODAL -->
   <div class="v-modal-backdrop" id="v-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="v-modal-title">
-    <div class="v-modal-card v-glass">
+    <div class="v-modal-card v-glass" id="v-modal-card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
         <div>
           <span class="poster-badge" id="v-modal-domain">smartcity-v3.idominiqe.com</span>

@@ -29,6 +29,26 @@
   --ink-3: rgba(255, 255, 255, 0.56);
   --blur-strength: 32px;
   --shell-shadow: 0 32px 84px -18px rgba(0, 0, 0, 0.52);
+
+  /* Animation & Motion Tokens */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --duration-fast: 180ms;
+  --duration-normal: 280ms;
+  --duration-slow: 480ms;
+  --duration-hero: 700ms;
+
+  /* Ambient Particle System */
+  --particle-count: 32;
+  --particle-size-min: 2px;
+  --particle-size-max: 8px;
+  --particle-speed: 20s;
+  --particle-opacity: 0.18;
+
+  /* Focus & Interaction */
+  --focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.6);
+  --ripple-color: rgba(255, 255, 255, 0.3);
 }
 
 html[data-vtheme="obsidian"] {
@@ -113,7 +133,9 @@ body.vision-home-body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Blurred Spatial Loft Ambient Layer */
+/* ==========================================================================
+   AMBIENT BACKGROUND LAYER — Canvas Particles + Gradient Orbs + Wallpaper
+   ========================================================================== */
 .room-backdrop {
   position: fixed;
   inset: 0;
@@ -122,17 +144,86 @@ body.vision-home-body {
   overflow: hidden;
 }
 
+/* Canvas Particle System */
+#ambient-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+html[data-vtheme="flat-dark"] #ambient-canvas,
+html[data-vtheme="flat-light"] #ambient-canvas {
+  display: none;
+}
+
+/* Gradient Orbs (CSS-based, no JS) */
 .room-loft-shapes {
   position: absolute;
   inset: -4%;
   filter: blur(44px);
   opacity: 0.72;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.6s var(--ease-out);
+  will-change: opacity;
 }
 
 html[data-vtheme="flat-dark"] .room-loft-shapes,
 html[data-vtheme="flat-light"] .room-loft-shapes {
   display: none;
+}
+
+/* Animated gradient orbs that float slowly */
+.loft-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  animation: orbFloat var(--particle-speed) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.loft-orb:nth-child(1) {
+  width: 40vw;
+  height: 40vw;
+  max-width: 400px;
+  max-height: 400px;
+  top: -10%;
+  right: -5%;
+  background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.45), transparent 70%);
+  animation-duration: 28s;
+  animation-delay: 0s;
+}
+
+.loft-orb:nth-child(2) {
+  width: 35vw;
+  height: 35vw;
+  max-width: 350px;
+  max-height: 350px;
+  bottom: -15%;
+  left: -5%;
+  background: radial-gradient(circle at 70% 70%, rgba(139, 92, 246, 0.38), transparent 70%);
+  animation-duration: 32s;
+  animation-delay: -8s;
+}
+
+.loft-orb:nth-child(3) {
+  width: 30vw;
+  height: 30vw;
+  max-width: 300px;
+  max-height: 300px;
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.32), transparent 70%);
+  animation-duration: 24s;
+  animation-delay: -16s;
+}
+
+@keyframes orbFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 1; }
+  25% { transform: translate(2vw, -1.5vh) scale(1.05); opacity: 0.85; }
+  50% { transform: translate(-1.5vw, 2vh) scale(0.98); opacity: 1; }
+  75% { transform: translate(-2vw, -1vh) scale(1.02); opacity: 0.9; }
 }
 
 .loft-window-glow {
@@ -143,6 +234,12 @@ html[data-vtheme="flat-light"] .room-loft-shapes {
   height: 78vh;
   background: linear-gradient(180deg, rgba(255, 250, 242, 0.65), rgba(220, 214, 206, 0.18));
   border-radius: 28px;
+  animation: windowGlow 8s ease-in-out infinite;
+}
+
+@keyframes windowGlow {
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.02); }
 }
 
 .loft-sofa-shadow {
@@ -161,11 +258,25 @@ html[data-vtheme="flat-light"] .room-loft-shapes {
   background-size: cover;
   background-position: center;
   opacity: 0;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.6s var(--ease-out);
 }
 
 .loft-custom-wallpaper.active {
   opacity: 1;
+}
+
+/* Subtle vignette overlay */
+.room-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.35) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+html[data-vtheme="flat-light"] .room-backdrop::after {
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(15,23,42,0.15) 100%);
 }
 
 /* Reusable Smoked Glass Surface */
@@ -183,6 +294,226 @@ html[data-vtheme="flat-light"] .room-loft-shapes {
   -webkit-backdrop-filter: blur(var(--blur-strength)) saturate(145%);
   border: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 var(--glass-highlight), 0 14px 36px -10px rgba(0, 0, 0, 0.42);
+}
+
+/* ==========================================================================
+   INTERACTION PRIMITIVES — Ripple, Focus, Magnetic Hover
+   ========================================================================== */
+.ripple {
+  position: relative;
+  overflow: hidden;
+}
+
+.ripple::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ripple-color);
+  transform: scale(0);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.ripple:active::after {
+  animation: rippleEffect 0.4s var(--ease-out) forwards;
+}
+
+@keyframes rippleEffect {
+  0% { transform: scale(0); opacity: 0.4; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+
+/* Focus visible for accessibility */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: inherit;
+}
+
+/* Magnetic hover - subtle follow effect */
+.magnetic {
+  transition: transform 0.3s var(--ease-spring);
+  will-change: transform;
+}
+
+/* Smooth scale press feedback */
+.press-scale:active {
+  transform: scale(0.96);
+  transition: transform 0.08s linear;
+}
+
+/* Floating animation for decorative elements */
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(2deg); }
+}
+
+.float-slow {
+  animation: float 6s ease-in-out infinite;
+}
+
+.float-delayed {
+  animation: float 7s ease-in-out infinite;
+  animation-delay: -2s;
+}
+
+/* Gradient text shimmer */
+@keyframes gradientShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.gradient-text {
+  background: linear-gradient(90deg, #38bdf8, #8b5cf6, #f472b6, #38bdf8);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gradientShift 4s ease-in-out infinite;
+}
+
+/* Pulse glow for live indicators */
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 8px rgba(34, 197, 94, 0.5), 0 0 16px rgba(34, 197, 94, 0.3); }
+  50% { box-shadow: 0 0 16px rgba(34, 197, 94, 0.7), 0 0 32px rgba(34, 197, 94, 0.5); }
+}
+
+.pulse-glow {
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+/* Staggered entrance for lists */
+.stagger-in > * {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: staggerIn 0.5s var(--ease-out) forwards;
+}
+
+.stagger-in > *:nth-child(1) { animation-delay: 0.05s; }
+.stagger-in > *:nth-child(2) { animation-delay: 0.1s; }
+.stagger-in > *:nth-child(3) { animation-delay: 0.15s; }
+.stagger-in > *:nth-child(4) { animation-delay: 0.2s; }
+.stagger-in > *:nth-child(5) { animation-delay: 0.25s; }
+.stagger-in > *:nth-child(6) { animation-delay: 0.3s; }
+.stagger-in > *:nth-child(7) { animation-delay: 0.35s; }
+.stagger-in > *:nth-child(8) { animation-delay: 0.4s; }
+
+@keyframes staggerIn {
+  to { opacity: 1; transform: none; }
+}
+
+/* Slide up fade in */
+@keyframes slideUpFade {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: none; }
+}
+
+.slide-up-fade {
+  animation: slideUpFade 0.5s var(--ease-out) forwards;
+}
+
+/* Modal backdrop fade */
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalSlideIn {
+  from { opacity: 0; transform: scale(0.94) translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes modalSlideOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.94) translateY(12px); }
+}
+
+.v-modal-backdrop {
+  animation: backdropFadeIn 0.25s var(--ease-out);
+}
+
+.v-modal-card {
+  animation: modalSlideIn 0.35s var(--ease-spring);
+}
+
+.v-modal-backdrop:not(.open) .v-modal-card {
+  animation: modalSlideOut 0.2s var(--ease-in);
+}
+
+/* Drawer slide */
+@keyframes drawerSlideIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes drawerSlideOut {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+.v-drawer {
+  animation: drawerSlideOut 0.3s var(--ease-in);
+}
+
+.v-drawer.open {
+  animation: drawerSlideIn 0.4s var(--ease-spring);
+}
+
+/* Hero content transitions */
+@keyframes heroContentSwap {
+  0% { opacity: 1; transform: translateX(0); filter: blur(0); }
+  50% { opacity: 0; transform: translateX(-12px); filter: blur(4px); }
+  50.01% { transform: translateX(12px); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+
+.hero-banner[data-swapping="true"] .hero-body,
+.hero-banner[data-swapping="true"] .hero-top,
+.hero-banner[data-swapping="true"] .hero-actions-row {
+  animation: heroContentSwap 0.5s var(--ease-out);
+}
+
+/* Poster card hover lift with 3D tilt */
+.poster-card {
+  perspective: 800px;
+}
+
+.poster-card:hover {
+  transform: translateY(-4px) rotateX(1.5deg) rotateY(-1.5deg);
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* Weather dock ambient pulse */
+.weather-dock {
+  animation: dockFloat 4s ease-in-out infinite;
+}
+
+@keyframes dockFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+/* Scroll progress bar enhanced */
+.scroll-progress-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.scroll-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #8b5cf6, #f472b6);
+  background-size: 200% auto;
+  animation: gradientShift 3s ease-in-out infinite;
+  transform-origin: left center;
+  transform: scaleX(0);
+  border-radius: 0 999px 999px 0;
 }
 
 /* Main Single-Screen Vertical Flex Shell */

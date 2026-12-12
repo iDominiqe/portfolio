@@ -42,7 +42,8 @@ const DEFAULT_STATE = {
   sortReverse: false,
   cityKey: "chisinau",
   customGeo: null,
-  customBg: ""
+  customBg: "",
+  reducedMotion: false
 };
 
 function loadState() {
@@ -53,11 +54,15 @@ function loadState() {
     // ignore storage restriction
   }
   const bLang = (navigator.language || "en").slice(0, 2).toLowerCase();
-  return SUPPORTED_LANGS.includes(bLang) ? { ...DEFAULT_STATE, lang: bLang } : { ...DEFAULT_STATE };
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return SUPPORTED_LANGS.includes(bLang) ? { ...DEFAULT_STATE, lang: bLang, reducedMotion } : { ...DEFAULT_STATE, reducedMotion };
 }
 
 const state = loadState();
 let lastWeatherPayload = null;
+let mousePos = { x: 0.5, y: 0.5 };
+let particleAnimationId = null;
+let heroSwapTimeout = null;
 
 function saveState() {
   try {
@@ -82,9 +87,188 @@ function showToast(msg) {
 }
 
 // ==========================================================================
-// ENTRANCE TILE PRELOAD CHOREOGRAPHY
+// AMBIENT PARTICLE SYSTEM — Canvas-based Floating Particles
+// ==========================================================================
+function initParticleSystem() {
+  if (state.reducedMotion) return;
+
+  const canvas = document.getElementById("ambient-canvas");
+  if (!canvas) return;
+
+  const ctx = canvas.getContext("2d", { alpha: true });
+  let width = 0, height = 0;
+  let particles = [];
+  const PARTICLE_COUNT = 28;
+
+  function resize() {
+    width = canvas.width = window.innerWidth * devicePixelRatio;
+    height = canvas.height = window.innerHeight * devicePixelRatio;
+    canvas.style.width = window.innerWidth + "px";
+    canvas.style.height = window.innerHeight + "px";
+  }
+
+  class Particle {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * width;
+      this.y = Math.random() * height;
+      this.size = Math.random() * 3 + 1.5; // 1.5-4.5px
+      this.speedX = (Math.random() - 0.5) * 0.3;
+      this.speedY = (Math.random() - 0.5) * 0.3;
+      this.opacity = Math.random() * 0.25 + 0.08; // 0.08-0.33
+      this.hue = Math.random() > 0.5 ? 199 : (Math.random() > 0.5 ? 271 : 158); // cyan, purple, green
+      this.phase = Math.random() * Math.PI * 2;
+    }
+    update() {
+      // Subtle mouse attraction
+      const mx = mousePos.x * width;
+      const my = mousePos.y * height;
+      const dx = mx - this.x;
+      const dy = my - this.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 300) {
+        const force = (300 - dist) / 300 * 0.02;
+        this.speedX += (dx / dist) * force;
+        this.speedY += (dy / dist) * force;
+      }
+      this.x += this.speedX;
+      this.y += this.speedY;
+      this.speedX *= 0.995;
+      this.speedY *= 0.995;
+      this.phase += 0.003;
+
+      // Wrap around edges
+      if (this.x < -50) this.x = width + 50;
+      if (this.x > width + 50) this.x = -50;
+      if (this.y < -50) this.y = height + 50;
+      if (this.y > height + 50) this.y = -50;
+    }
+    draw() {
+      const pulseOpacity = this.opacity * (0.7 + 0.3 * Math.sin(this.phase));
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue}, 85%, 65%, ${pulseOpacity})`;
+      ctx.fill();
+    }
+  }
+
+  function initParticles() {
+    particles = Array.from({ length: PARTICLE_COUNT }, () => new Particle());
+  }
+
+  function animate() {
+    ctx.clearRect(0, 0, width, height);
+    particles.forEach(p => { p.update(); p.draw(); });
+
+    // Draw subtle connections between nearby particles
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 180) {
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.04 * (1 - dist / 180)})`;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+
+    particleAnimationId = requestAnimationFrame(animate);
+  }
+
+  function handleResize() {
+    resize();
+    initParticles();
+  }
+
+  window.addEventListener("resize", handleResize, { passive: true });
+  resize();
+  initParticles();
+  animate();
+}
+
+// Track mouse for particle attraction
+function trackMouse(e) {
+  mousePos.x = e.clientX / window.innerWidth;
+  mousePos.y = e.clientY / window.innerHeight;
+}
+
+document.addEventListener("mousemove", trackMouse, { passive: true });
+
+// ==========================================================================
+// PARALLAX EFFECTS — Subtle 3D tilt on cards based on mouse position
+// ==========================================================================
+function initParallaxEffects() {
+  if (state.reducedMotion) return;
+
+  const cards = document.querySelectorAll(".poster-card, .featured-thumb-tile, .hero-banner");
+
+  cards.forEach(card => {
+    card.addEventListener("mousemove", (e) => {
+      if (state.reducedMotion) return;
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+      const rotateX = ((y - centerY) / centerY) * 3; // max 3deg
+      const rotateY = ((centerX - x) / centerX) * 3;
+
+      card.style.transform = `
+        perspective(1000px)
+        rotateX(${rotateX}deg)
+        rotateY(${rotateY}deg)
+        translateY(-4px)
+        scale(1.01)
+      `;
+    });
+
+    card.addEventListener("mouseleave", () => {
+      card.style.transform = "";
+      card.style.transition = "transform 0.4s var(--ease-spring)";
+      setTimeout(() => card.style.transition = "", 400);
+    });
+  });
+}
+
+// ==========================================================================
+// ENHANCED TILE PRELOAD CHOREOGRAPHY
 // ==========================================================================
 function runTilePreloadAnimation() {
+  const root = document.getElementById("vision-root");
+  const bar = document.getElementById("address-progress");
+  if (!root) return;
+
+  root.classList.remove("is-revealed");
+  root.classList.add("is-preloading");
+
+  if (bar) {
+    bar.classList.remove("running");
+    void bar.offsetWidth;
+    bar.classList.add("running");
+  }
+
+  clearTimeout(runTilePreloadAnimation._t);
+  runTilePreloadAnimation._t = setTimeout(() => {
+    root.classList.remove("is-preloading");
+    root.classList.add("is-revealed");
+
+    // Trigger staggered entrance for poster grid after main reveal
+    setTimeout(() => {
+      const posterCards = document.querySelectorAll(".poster-card");
+      posterCards.forEach((card, i) => {
+        card.style.animationDelay = `${6 + i * 80}ms`;
+        card.classList.add("slide-up-fade");
+      });
+    }, 100);
+  }, 260);
+}
   const root = document.getElementById("vision-root");
   const bar = document.getElementById("address-progress");
   if (!root) return;
@@ -155,16 +339,16 @@ function renderRail() {
   if (featBox) {
     const featuredItems = ordered.slice(0, 2);
     featBox.innerHTML = featuredItems
-      .map((p) => {
+      .map((p, i) => {
         const idx = PROJECTS.findIndex((x) => x.id === p.id);
         return `
-        <button class="featured-thumb-tile ${idx === state.heroIndex ? "active" : ""}" data-select-idx="${idx}" style="background:${p.gradient};">
+        <button class="featured-thumb-tile ${idx === state.heroIndex ? "active" : ""} stagger-item" data-select-idx="${idx}" style="background:${p.gradient};" style="animation-delay: ${i * 80}ms;">
           <div class="thumb-scrim"></div>
           <div class="thumb-meta">
             <strong>${p.title[state.lang] || p.title.en}</strong>
             <span>${p.domain}</span>
           </div>
-          <span class="circle-play-sm" aria-hidden="true">▶</span>
+          <span class="circle-play-sm ripple press-scale" aria-hidden="true">▶</span>
         </button>`;
       })
       .join("");
@@ -173,19 +357,31 @@ function renderRail() {
   if (queueBox) {
     const queueItems = ordered.slice(2, 5);
     queueBox.innerHTML = queueItems
-      .map((p) => {
+      .map((p, i) => {
         const idx = PROJECTS.findIndex((x) => x.id === p.id);
         return `
-        <button class="queue-row" data-select-idx="${idx}">
-          <span class="queue-icon" style="background:${p.gradient};">3D</span>
+        <button class="queue-row stagger-item" data-select-idx="${idx}" style="animation-delay: ${80 + i * 60}ms;">
+          <span class="queue-icon ripple press-scale" style="background:${p.gradient};">3D</span>
           <span class="queue-info">
             <strong>${p.title[state.lang] || p.title.en}</strong>
             <span>${p.domain}</span>
           </span>
-          <span class="circle-play-sm" style="background:rgba(255,255,255,0.16);" aria-hidden="true">▶</span>
+          <span class="circle-play-sm ripple press-scale" style="background:rgba(255,255,255,0.16);" aria-hidden="true">▶</span>
         </button>`;
       })
       .join("");
+  }
+
+  // Staggered entrance
+  if (!state.reducedMotion) {
+    document.querySelectorAll("#rail-featured-list .stagger-item, #rail-queue-list .stagger-item").forEach((el) => {
+      const delay = el.style.animationDelay || "0ms";
+      el.style.opacity = "0";
+      el.style.transform = "translateX(-16px)";
+      void el.offsetWidth;
+      el.style.animation = `slideUpFade 0.4s var(--ease-out) ${delay} forwards`;
+      el.style.transform = "translateY(16px)"; // slideUpFade uses translateY
+    });
   }
 
   document.querySelectorAll("[data-select-idx]").forEach((btn) =>
@@ -202,17 +398,64 @@ function renderHero() {
   const p = PROJECTS[state.heroIndex % PROJECTS.length];
   if (!p) return;
 
-  document.getElementById("hero-art-layer").style.background = p.gradient;
-  document.getElementById("hero-motif-svg").innerHTML = getMotifSvg(p.motif);
-  document.getElementById("hero-domain-chip").textContent = p.domain;
-  document.getElementById("hero-title").textContent = p.title[state.lang] || p.title.en;
-  document.getElementById("hero-desc").textContent = p.desc[state.lang] || p.desc.en;
-  document.getElementById("hero-tag-row").innerHTML = [p.accentBadge, ...p.stack.slice(0, 3)]
-    .map((tg) => `<span class="hero-tag">${tg}</span>`)
-    .join("");
-  document.getElementById("hero-launch-btn").href = p.liveUrl;
-  document.getElementById("hero-repo-btn").href = p.repoUrl;
-  document.getElementById("hero-preview-btn").onclick = () => openProjectModal(p);
+  const heroBanner = document.querySelector(".hero-banner");
+  const artLayer = document.getElementById("hero-art-layer");
+  const motifSvg = document.getElementById("hero-motif-svg");
+  const domainChip = document.getElementById("hero-domain-chip");
+  const title = document.getElementById("hero-title");
+  const desc = document.getElementById("hero-desc");
+  const tagRow = document.getElementById("hero-tag-row");
+  const launchBtn = document.getElementById("hero-launch-btn");
+  const repoBtn = document.getElementById("hero-repo-btn");
+  const previewBtn = document.getElementById("hero-preview-btn");
+
+  // Smooth content swap animation
+  if (heroBanner && !state.reducedMotion) {
+    heroBanner.dataset.swapping = "true";
+    clearTimeout(heroSwapTimeout);
+    heroSwapTimeout = setTimeout(() => {
+      heroBanner.dataset.swapping = "false";
+    }, 500);
+  }
+
+  // Animate gradient background
+  if (artLayer) {
+    artLayer.style.transition = "background 0.7s var(--ease-out)";
+    artLayer.style.background = p.gradient;
+  }
+
+  // Animate motif SVG
+  if (motifSvg) {
+    motifSvg.style.transition = "opacity 0.35s var(--ease-out), transform 0.5s var(--ease-spring)";
+    motifSvg.style.opacity = "0";
+    motifSvg.style.transform = "translateY(-50%) scale(0.95)";
+    setTimeout(() => {
+      motifSvg.innerHTML = getMotifSvg(p.motif);
+      motifSvg.style.opacity = "0.42";
+      motifSvg.style.transform = "translateY(-50%) scale(1)";
+    }, 180);
+  }
+
+  if (domainChip) domainChip.textContent = p.domain;
+  if (title) title.textContent = p.title[state.lang] || p.title.en;
+  if (desc) desc.textContent = p.desc[state.lang] || p.desc.en;
+
+  if (tagRow) {
+    tagRow.style.opacity = "0";
+    tagRow.style.transform = "translateY(8px)";
+    setTimeout(() => {
+      tagRow.innerHTML = [p.accentBadge, ...p.stack.slice(0, 3)]
+        .map((tg) => `<span class="hero-tag">${tg}</span>`)
+        .join("");
+      tagRow.style.transition = "opacity 0.3s var(--ease-out), transform 0.3s var(--ease-out)";
+      tagRow.style.opacity = "1";
+      tagRow.style.transform = "none";
+    }, 120);
+  }
+
+  if (launchBtn) launchBtn.href = p.liveUrl || "#";
+  if (repoBtn) repoBtn.href = p.repoUrl;
+  if (previewBtn) previewBtn.onclick = () => openProjectModal(p);
 
   syncAddressUrl(p);
 }
@@ -235,12 +478,12 @@ function renderPosterGrid() {
     .map((p, idx) => {
       const projIdx = PROJECTS.findIndex((x) => x.id === p.id);
       return `
-      <article class="poster-card tile-reveal" style="--i:${6 + idx}; background:${p.gradient};" data-poster-idx="${projIdx}">
+      <article class="poster-card tile-reveal stagger-item" style="--i:${6 + idx}; background:${p.gradient};" data-poster-idx="${projIdx}">
         <svg class="poster-card-motif" viewBox="0 0 280 220" aria-hidden="true">${getMotifSvg(p.motif)}</svg>
         <div class="poster-card-scrim"></div>
 
         <div class="poster-top">
-          <a class="poster-more-btn" href="${p.repoUrl}" target="_blank" rel="noopener noreferrer" title="GitHub Repository" onclick="event.stopPropagation()">•••</a>
+          <a class="poster-more-btn ripple" href="${p.repoUrl}" target="_blank" rel="noopener noreferrer" title="GitHub Repository" onclick="event.stopPropagation()">•••</a>
         </div>
 
         <div class="poster-bottom">
@@ -249,11 +492,22 @@ function renderPosterGrid() {
             <h3>${p.title[state.lang] || p.title.en}</h3>
             <p>${p.desc[state.lang] || p.desc.en}</p>
           </div>
-          <button class="poster-play-btn" data-open-modal-idx="${projIdx}" title="Live 3D Preview" aria-label="Preview ${p.id}" onclick="event.stopPropagation()">▶</button>
+          <button class="poster-play-btn ripple press-scale magnetic" data-open-modal-idx="${projIdx}" title="Live 3D Preview" aria-label="Preview ${p.id}" onclick="event.stopPropagation()">▶</button>
         </div>
       </article>`;
     })
     .join("");
+
+  // Staggered entrance for new cards
+  if (!state.reducedMotion) {
+    grid.querySelectorAll(".stagger-item").forEach((card, i) => {
+      card.style.opacity = "0";
+      card.style.transform = "translateY(20px)";
+      card.style.animation = "none";
+      void card.offsetWidth; // force reflow
+      card.style.animation = `slideUpFade 0.5s var(--ease-out) ${80 + i * 60}ms forwards`;
+    });
+  }
 
   grid.querySelectorAll("[data-poster-idx]").forEach((card) =>
     card.addEventListener("click", () => {
@@ -270,6 +524,11 @@ function renderPosterGrid() {
       if (proj) openProjectModal(proj);
     })
   );
+
+  // Initialize parallax for new cards
+  if (!state.reducedMotion) {
+    initParallaxEffects();
+  }
 }
 
 function applyLanguage() {
@@ -435,21 +694,50 @@ async function fetchLiveWeather() {
 // MODALS, ADDRESS BAR ROUTING & EVENTS
 // ==========================================================================
 function openProjectModal(proj) {
+  const backdrop = document.getElementById("v-modal-backdrop");
+  const card = document.getElementById("v-modal-card");
+  const iframe = document.getElementById("v-modal-iframe");
+
   document.getElementById("v-modal-domain").textContent = proj.domain;
   document.getElementById("v-modal-title").textContent = proj.title[state.lang] || proj.title.en;
   document.getElementById("v-modal-desc").textContent = proj.desc[state.lang] || proj.desc.en;
   document.getElementById("v-modal-stack").innerHTML = proj.stack
-    .map((s) => `<span class="poster-badge" style="margin:0; font-size:0.7rem;">${s}</span>`)
+    .map((s) => `<span class="poster-badge ripple" style="margin:0; font-size:0.7rem;">${s}</span>`)
     .join("");
-  document.getElementById("v-modal-live").href = proj.liveUrl;
+  document.getElementById("v-modal-live").href = proj.liveUrl || "#";
   document.getElementById("v-modal-github").href = proj.repoUrl;
-  document.getElementById("v-modal-iframe").src = proj.id === "spatialos" ? "about:blank" : proj.liveUrl;
-  document.getElementById("v-modal-backdrop").classList.add("open");
+  iframe.src = proj.id === "spatialos" || !proj.liveUrl ? "about:blank" : proj.liveUrl;
+
+  // Animate in
+  backdrop.classList.add("open");
+  if (!state.reducedMotion) {
+    card.style.animation = "modalSlideIn 0.35s var(--ease-spring)";
+    iframe.style.opacity = "0";
+    iframe.style.transition = "opacity 0.3s var(--ease-out) 0.2s";
+    iframe.onload = () => { iframe.style.opacity = "1"; };
+  }
+
+  // Trap focus
+  const focusable = backdrop.querySelectorAll('button, a, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (focusable.length) focusable[0].focus();
 }
 
 function closeProjectModal() {
-  document.getElementById("v-modal-backdrop").classList.remove("open");
-  document.getElementById("v-modal-iframe").src = "about:blank";
+  const backdrop = document.getElementById("v-modal-backdrop");
+  const card = document.getElementById("v-modal-card");
+  const iframe = document.getElementById("v-modal-iframe");
+
+  if (!state.reducedMotion) {
+    card.style.animation = "modalSlideOut 0.2s var(--ease-in)";
+    setTimeout(() => {
+      backdrop.classList.remove("open");
+      iframe.src = "about:blank";
+      card.style.animation = "";
+    }, 200);
+  } else {
+    backdrop.classList.remove("open");
+    iframe.src = "about:blank";
+  }
 }
 
 function setDrawerOpen(open) {
@@ -458,6 +746,42 @@ function setDrawerOpen(open) {
 }
 
 function bindEvents() {
+  // Add ripple effect to all interactive elements
+  function addRippleListeners() {
+    document.querySelectorAll(".ripple:not([data-ripple-ready])").forEach(el => {
+      el.dataset.rippleReady = "true";
+      el.addEventListener("click", createRipple);
+    });
+  }
+
+  function createRipple(e) {
+    if (state.reducedMotion) return;
+    const btn = e.currentTarget;
+    const rect = btn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const x = e.clientX - rect.left - size / 2;
+    const y = e.clientY - rect.top - size / 2;
+
+    const ripple = document.createElement("span");
+    ripple.style.cssText = `
+      position: absolute;
+      width: ${size}px;
+      height: ${size}px;
+      left: ${x}px;
+      top: ${y}px;
+      background: var(--ripple-color);
+      border-radius: 50%;
+      transform: scale(0);
+      animation: rippleEffect 0.5s var(--ease-out);
+      pointer-events: none;
+      z-index: 1;
+    `;
+    btn.style.position = "relative";
+    btn.style.overflow = "hidden";
+    btn.appendChild(ripple);
+    ripple.addEventListener("animationend", () => ripple.remove());
+  }
+
   // Address bar submit routing
   document.getElementById("address-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -626,6 +950,7 @@ function bindEvents() {
     );
   });
 
+  // Keyboard navigation
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeProjectModal();
@@ -637,6 +962,13 @@ function bindEvents() {
       stepHero(1);
     }
   });
+
+  // Initialize ripple listeners after DOM is ready
+  setTimeout(addRippleListeners, 0);
+
+  // Re-apply ripple listeners after dynamic content renders
+  const observer = new MutationObserver(() => addRippleListeners());
+  observer.observe(document.body, { childList: true, subtree: true });
 }
 
 // ==========================================================================
@@ -647,4 +979,24 @@ renderProfilePop();
 applyLanguage();
 bindEvents();
 fetchLiveWeather();
+
+// Initialize ambient systems
+if (!state.reducedMotion) {
+  requestAnimationFrame(() => {
+    initParticleSystem();
+    initParallaxEffects();
+  });
+}
+
 requestAnimationFrame(() => runTilePreloadAnimation());
+
+// Handle reduced motion preference changes
+const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+motionQuery.addEventListener("change", (e) => {
+  state.reducedMotion = e.matches;
+  saveState();
+  if (!e.matches) {
+    initParticleSystem();
+    initParallaxEffects();
+  }
+});
